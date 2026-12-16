@@ -1701,23 +1701,28 @@ def fetch_christian_visual(visual_prompt, category_id="promise", scene_idx=0, su
     return None
 
 
-def fetch_christian_visuals(visual_prompts=None, category_id="promise", headline="", verse_reference="", script_text=""):
+def fetch_christian_visuals(visual_prompts=None, category_id="promise", headline="", verse_reference="", script_text="", scene_count=2):
     """
-    Retrieves the sacred, contextually-matched Jesus Christ visual for the Christian devotional reel.
-    To prevent rapid/jarring image switches and ensure a peaceful, reverent viewing experience,
-    a single high-reverence Jesus artwork is sustained throughout the reel with gentle cinematic motion.
+    Retrieves 1–2 distinct, contextually-matched Jesus Christ visuals for the Christian devotional reel.
+    Multi-scene reels (Hook -> Prayer/Hope) keep viewer retention high while remaining peaceful and reverent.
     """
-    vp = fetch_christian_visual(
-        visual_prompt=visual_prompts[0] if (isinstance(visual_prompts, (list, tuple)) and visual_prompts) else "",
-        category_id=category_id,
-        scene_idx=0,
-        suffix="",
-        headline=headline,
-        verse_reference=verse_reference,
-        script_text=script_text
-    )
+    prompts = list(visual_prompts) if isinstance(visual_prompts, (list, tuple)) else []
+    visuals = []
+    seen_basenames = set()
 
-    if vp and os.path.exists(vp):
-        return [vp]
+    for idx in range(max(1, scene_count)):
+        prompt = prompts[idx] if idx < len(prompts) else (prompts[0] if prompts else "")
+        vp = fetch_christian_visual(
+            visual_prompt=prompt,
+            category_id=category_id,
+            scene_idx=idx,
+            suffix=f"_s{idx}" if idx > 0 else "",
+            headline=headline,
+            verse_reference=verse_reference,
+            script_text=script_text
+        )
+        if vp and os.path.exists(vp) and os.path.basename(vp) not in seen_basenames:
+            visuals.append(vp)
+            seen_basenames.add(os.path.basename(vp))
 
-    return []
+    return visuals

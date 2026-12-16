@@ -100,6 +100,7 @@ NEWS_YOUTUBE_PRIVACY_STATUS = os.getenv("NEWS_YOUTUBE_PRIVACY_STATUS", "public")
 # YouTube Shared Project Daily Upload Caps (default 10,000 units/day ≈ 6 uploads total; set 0 to disable)
 YOUTUBE_DAILY_UPLOAD_CAP_CHRISTIAN = int(os.getenv("YOUTUBE_DAILY_UPLOAD_CAP_CHRISTIAN", "3"))
 YOUTUBE_DAILY_UPLOAD_CAP_NEWS = int(os.getenv("YOUTUBE_DAILY_UPLOAD_CAP_NEWS", "3"))
+YOUTUBE_LIVE_STREAM_KEY = os.getenv("YOUTUBE_LIVE_STREAM_KEY", "").strip()
 
 # Pixabay Free Stock Art & Video API
 PIXABAY_API_KEY = os.getenv("PIXABAY_API_KEY", "").strip()

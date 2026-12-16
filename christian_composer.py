@@ -424,14 +424,44 @@ def compose_christian_reel(visual_path, voice_audio_path, voice_duration, headli
     christmas_snow = get_christmas_snow_overlay() if is_december else None
     christmas_bell = get_christmas_bell_sprite() if is_december else None
 
-    is_video_bg = bool(single_path and str(single_path).lower().endswith(('.mp4', '.mov', '.mkv', '.webm')))
+    category_mood_filters = {
+        "promise": "colorbalance=rs=0.06:gs=0.03:bs=-0.04,eq=contrast=1.04:saturation=1.08",
+        "prayer": "colorbalance=rs=-0.04:gs=0.0:bs=0.07,eq=brightness=-0.03:contrast=1.05:saturation=0.95",
+        "mystery": "colorbalance=rs=0.05:gs=-0.01:bs=-0.06,eq=brightness=-0.04:contrast=1.08:saturation=1.05",
+        "parable": "colorbalance=rs=0.04:gs=0.02:bs=-0.03,eq=contrast=1.03:saturation=1.02",
+        "wisdom": "colorbalance=rs=0.02:gs=0.03:bs=0.02,eq=contrast=1.05:saturation=1.06",
+    }
+    mood_filter = category_mood_filters.get(str(category or "").lower(), category_mood_filters["promise"])
 
-    if is_video_bg:
-        input_args = ["-stream_loop", "-1", "-i", single_path]
+    video_exts = ('.mp4', '.mov', '.mkv', '.webm')
+    valid_paths = [p for p in (visual_path if isinstance(visual_path, (list, tuple)) else [visual_path]) if p and os.path.exists(p)]
+    video_paths = [p for p in valid_paths if str(p).lower().endswith(video_exts)]
+    is_video_bg = bool(video_paths)
+
+    if is_video_bg and len(video_paths) > 1:
+        n = len(video_paths)
+        seg_dur = total_duration / n
+        input_args = []
+        filter_parts = []
+        concat_inputs = ""
+        for i, vpath in enumerate(video_paths):
+            input_args.extend(["-stream_loop", "-1", "-t", f"{seg_dur:.2f}", "-i", vpath])
+            fade_str = ",fade=t=in:st=0:d=0.45" if i > 0 else ""
+            filter_parts.append(
+                f"[{i}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+                f"fps={fps},setsar=1,{mood_filter}{fade_str}[v{i}];"
+            )
+            concat_inputs += f"[v{i}]"
+        filter_parts.append(f"{concat_inputs}concat=n={n}:v=1:a=0[vbg];")
+        base_idx = n
+        base_v_prefix = "".join(filter_parts)
+        v_cur = "[vbg]"
+    elif is_video_bg:
+        input_args = ["-stream_loop", "-1", "-i", video_paths[0]]
         base_idx = 1
         base_v_prefix = (
             f"[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-            f"fps={fps},setsar=1[vbg];"
+            f"fps={fps},setsar=1,{mood_filter}[vbg];"
         )
         v_cur = "[vbg]"
     elif is_multi_image:
@@ -453,7 +483,7 @@ def compose_christian_reel(visual_path, voice_audio_path, voice_duration, headli
             fade_str = ",fade=t=in:st=0:d=0.4" if i > 0 else ""
             filter_parts.append(
                 f"[{i}:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-                f"zoompan=z='{zoom_expr}':d={slide_frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps}{fade_str}[v{i}];"
+                f"zoompan=z='{zoom_expr}':d={slide_frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},{mood_filter}{fade_str}[v{i}];"
             )
             concat_inputs += f"[v{i}]"
 
@@ -468,7 +498,7 @@ def compose_christian_reel(visual_path, voice_audio_path, voice_duration, headli
         base_v_prefix = (
             f"[0:v]loop=loop=-1:size=1:start=0,"
             f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-            f"zoompan=z='min(zoom+0.00025,1.05)':d={total_frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps}[vzoomed];"
+            f"zoompan=z='min(zoom+0.00025,1.05)':d={total_frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1080x1920:fps={fps},{mood_filter}[vzoomed];"
         )
         v_cur = "[vzoomed]"
 

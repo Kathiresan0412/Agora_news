@@ -170,9 +170,19 @@ def _create_christian_reel_locked(category_id=None, auto_publish=False, custom_s
     print(f"📜 Script snippet: {script_text[:90]}...\n")
     print(f"📝 Facebook Reel Caption:\n{caption}\n")
 
-    # 3. Voice Synthesis (Neural English Christopher voice with precise word boundary timestamps)
-    print(f"🎙️ Generating inspirational English voiceover for: {cat['name']}...")
-    voice_path, duration, word_timings = generate_english_voiceover(script_text, return_timings=True)
+    # 3. Voice Synthesis (Category-matched Neural English voice with precise word boundary timestamps)
+    category_voices = {
+        "prayer": "en-US-AriaNeural",
+        "parable": "en-US-AriaNeural",
+        "promise": "en-US-ChristopherNeural",
+        "wisdom": "en-US-ChristopherNeural",
+        "mystery": "en-US-ChristopherNeural",
+    }
+    selected_voice = category_voices.get(cat["id"].lower(), "en-US-ChristopherNeural")
+    print(f"🎙️ Generating inspirational English voiceover ({selected_voice}) for: {cat['name']}...")
+    voice_path, duration, word_timings = generate_english_voiceover(
+        script_text, voice=selected_voice, return_timings=True
+    )
     if not voice_path or duration <= 0:
         return {"success": False, "error": "Voice synthesis failed."}
 
