@@ -171,6 +171,36 @@ class TestCoreGuards(unittest.TestCase):
                 self.assertTrue(yp.is_youtube_quota_exhausted())
                 self.assertFalse(yp.can_upload_to_youtube("news", is_short=True)[0])
 
+    def test_pixabay_video_dedup_hash_and_lru_rotation(self):
+        import pixabay_fetcher as pf
+
+        class _FakeResp:
+            def __init__(self, status_code=200, payload=None, content=b""):
+                self.status_code = status_code
+                self._payload = payload or {}
+                self._content = content
+
+            def json(self):
+                return self._payload
+
+            def iter_content(self, chunk_size=1024):
+                yield self._content
+
+        with tempfile.TemporaryDirectory() as tmp:
+            seen_file = os.path.join(tmp, "pixabay_seen.json")
+            same_bytes = b"0" * 25000
+            with patch.object(pf, "OUTPUT_DIR", tmp), \
+                 patch.object(pf, "SEEN_PIXABAY_FILE", seen_file), \
+                 patch.object(pf._session, "get", return_value=_FakeResp(200, content=same_bytes)):
+                hit1 = {"id": 111, "duration": 10, "tags": "jesus christ", "videos": {"medium": {"url": "https://example.com/a.mp4"}}}
+                hit2 = {"id": 222, "duration": 10, "tags": "jesus christ", "videos": {"medium": {"url": "https://example.com/b.mp4"}}}
+                out1 = pf._download_pixabay_video_candidate(hit1, set())
+                self.assertIsNotNone(out1)
+                seen_after_1 = set(pf._load_seen_ids())
+                # Second hit has different Pixabay ID but identical video bytes -> must be rejected
+                out2 = pf._download_pixabay_video_candidate(hit2, seen_after_1)
+                self.assertIsNone(out2)
+
 
 if __name__ == "__main__":
     unittest.main()

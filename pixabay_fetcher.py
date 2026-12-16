@@ -3,6 +3,7 @@ import re
 import json
 import time
 import random
+import hashlib
 import requests
 from urllib.parse import quote_plus
 from PIL import Image
@@ -97,6 +98,68 @@ VERIFIED_PIXABAY_JESUS_IMAGES = [
     7975795, # Photorealistic portrait face of Jesus Christ
     5829481, # Divine sacred portrait of Jesus Christ
 ]
+
+
+def _file_sha256(path, chunk_size=65536):
+    """Returns a short 16-char SHA-256 content fingerprint for a downloaded media file."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(chunk_size)
+            if not chunk:
+                break
+            h.update(chunk)
+    return f"sha256_{h.hexdigest()[:16]}"
+
+
+def _download_pixabay_video_candidate(chosen, seen_ids):
+    """
+    Downloads a single Pixabay video hit, verifies its content SHA-256 hash has not been
+    used before (catching duplicate re-uploads under different Pixabay IDs), and records
+    both v_<id> and sha256_<hash> in pixabay_seen.json.
+    Returns out_video path on success, or None if download fails or content is a duplicate.
+    """
+    vid_id = chosen.get("id")
+    videos = chosen.get("videos", {})
+    target_v = videos.get("medium") or videos.get("large") or videos.get("small")
+    if not target_v or not target_v.get("url"):
+        return None
+
+    v_url = target_v["url"]
+    out_video = os.path.join(OUTPUT_DIR, f"pixabay_jesus_video_{vid_id}_{int(time.time())}.mp4")
+
+    print(f"📥 Downloading Pixabay Jesus Video: ID {vid_id} ({chosen.get('duration')}s) [Unique / Excluded from recent reels]...")
+    try:
+        v_resp = _session.get(v_url, stream=True, timeout=30)
+        if v_resp.status_code == 200:
+            with open(out_video, "wb") as f:
+                for chunk in v_resp.iter_content(chunk_size=1024 * 1024):
+                    if chunk:
+                        f.write(chunk)
+
+            if os.path.exists(out_video) and os.path.getsize(out_video) > 20000:
+                content_hash = _file_sha256(out_video)
+                if content_hash in seen_ids:
+                    print(f"⚠️ Skipping duplicate video content (ID {vid_id} matches seen {content_hash})")
+                    _save_seen_id(f"v_{vid_id}")
+                    try:
+                        os.remove(out_video)
+                    except Exception:
+                        pass
+                    return None
+                _save_seen_id(f"v_{vid_id}")
+                _save_seen_id(content_hash)
+                tags = chosen.get("tags", "")
+                print(f"🎥 Pixabay Jesus Video Retrieved: ID {vid_id} (Tags: {tags}) -> {out_video}")
+                return out_video
+    except Exception as e:
+        print(f"Pixabay Video download notice: {e}")
+        if os.path.exists(out_video):
+            try:
+                os.remove(out_video)
+            except Exception:
+                pass
+    return None
 
 
 def _load_seen_ids():
@@ -238,14 +301,16 @@ def fetch_pixabay_jesus_image(query="jesus christ", image_type="all", orientatio
     if "jesus" not in clean_q.lower():
         clean_q = f"jesus {clean_q}"
 
-    url = f"https://pixabay.com/api/?key={api_key}&q={quote_plus(clean_q)}&image_type={image_type}&orientation={orientation}&safesearch=true&per_page=25"
-
     try:
-        resp = _session.get(url, timeout=12)
         candidate = None
-
-        if resp.status_code == 200:
+        for page in range(1, 4):
+            url = f"https://pixabay.com/api/?key={api_key}&q={quote_plus(clean_q)}&image_type={image_type}&orientation={orientation}&safesearch=true&per_page=25&page={page}"
+            resp = _session.get(url, timeout=12)
+            if resp.status_code != 200:
+                break
             hits = resp.json().get("hits", [])
+            if not hits:
+                break
             # Filter strictly for Jesus portraits/artwork
             jesus_hits = [
                 h for h in hits
@@ -254,7 +319,9 @@ def fetch_pixabay_jesus_image(query="jesus christ", image_type="all", orientatio
             ]
             if jesus_hits:
                 unseen = [h for h in jesus_hits if h.get("id") not in seen_ids and h.get("id") not in recent_ids]
-                candidate = random.choice(unseen) if unseen else None
+                if unseen:
+                    candidate = random.choice(unseen)
+                    break
 
         # Fallback to verified Jesus image library if dynamic search returned no genuine portrait
         if not candidate:
@@ -314,7 +381,20 @@ def fetch_pixabay_jesus_video(query="jesus christ", min_duration=5, headline="",
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     recent_ids = get_recent_christian_video_ids(limit=40)
-    seen_ids = set(_load_seen_ids())
+    seen_list = _load_seen_ids()
+    seen_ids = set(seen_list)
+    # Also block the 30 most recently used Pixabay video IDs in pixabay_seen.json
+    # (christian_history.json is capped at 10 items, so pixabay_seen.json provides deeper recency)
+    recent_seen_vids = set()
+    for entry in reversed(seen_list):
+        if isinstance(entry, str) and entry.startswith("v_"):
+            try:
+                recent_seen_vids.add(int(entry[2:]))
+            except ValueError:
+                pass
+            if len(recent_seen_vids) >= 30:
+                break
+    blocked_recent_ids = recent_ids | recent_seen_vids
 
     # Build smart thematic queries based on narrative content
     context_text = f"{headline} {verse_reference} {script_text} {query}".lower()
@@ -340,82 +420,93 @@ def fetch_pixabay_jesus_video(query="jesus christ", min_duration=5, headline="",
     elif any(w in context_text for w in ["statue", "redeemer", "king", "glory", "majesty"]):
         thematic_queries = ["christ the redeemer", "jesus statue", "christ savior"]
     else:
-        thematic_queries = ["jesus christ", "christ savior", "jesus prayer", "holy cross calvary", "son of god"]
+        thematic_queries = ["jesus christ", "christ savior", "jesus prayer", "holy cross calvary", "son of god", "christian cross", "church light"]
 
-    chosen = None
-
-    # Step 1: Dynamic Pixabay search matching the theme (strictly excluding recent_ids)
-    for t_query in thematic_queries:
-        if chosen:
-            break
-        try:
-            url = f"https://pixabay.com/api/videos/?key={api_key}&q={quote_plus(t_query)}&order=popular&safesearch=true&per_page=30"
-            resp = _session.get(url, timeout=12)
-            if resp.status_code == 200:
-                hits = resp.json().get("hits", [])
-                candidates = [
-                    h for h in hits
-                    if is_genuine_jesus_clip(h, min_duration=min_duration, allow_christmas=is_christmas_topic)
-                    and h.get("id") not in recent_ids
-                    and f"v_{h.get('id')}" not in seen_ids
-                ]
-                if candidates:
-                    chosen = random.choice(candidates[:5])
+    # Step 1: Dynamic Pixabay search matching the theme with pagination & latest/popular orders
+    # (strictly excluding seen_ids and blocked_recent_ids, and verifying content hash on download)
+    for order in ("popular", "latest"):
+        for t_query in thematic_queries:
+            for page in range(1, 5):
+                try:
+                    url = f"https://pixabay.com/api/videos/?key={api_key}&q={quote_plus(t_query)}&order={order}&safesearch=true&per_page=30&page={page}"
+                    resp = _session.get(url, timeout=12)
+                    if resp.status_code != 200:
+                        break
+                    hits = resp.json().get("hits", [])
+                    if not hits:
+                        break
+                    candidates = [
+                        h for h in hits
+                        if is_genuine_jesus_clip(h, min_duration=min_duration, allow_christmas=is_christmas_topic)
+                        and h.get("id") not in blocked_recent_ids
+                        and f"v_{h.get('id')}" not in seen_ids
+                    ]
+                    if candidates:
+                        pool = candidates[:8]
+                        random.shuffle(pool)
+                        for cand in pool:
+                            out_video = _download_pixabay_video_candidate(cand, seen_ids)
+                            if out_video:
+                                return out_video
+                            seen_ids.add(f"v_{cand.get('id')}")
+                except Exception as e:
+                    print(f"Notice: Pixabay dynamic search notice for '{t_query}' (p{page}/{order}): {redact_url_secrets(e)}")
                     break
-        except Exception as e:
-            print(f"Notice: Pixabay dynamic search notice for '{t_query}': {redact_url_secrets(e)}")
 
-    # Step 2: Curated library fallback (strictly excluding recent_ids)
-    if not chosen:
-        eligible_curated = [vid for vid in VERIFIED_PIXABAY_JESUS_VIDEOS if vid not in recent_ids and f"v_{vid}" not in seen_ids]
-        if eligible_curated:
-            candidate_id = random.choice(eligible_curated)
+    # Step 2: Curated library fallback (strictly unseen first)
+    eligible_curated = [vid for vid in VERIFIED_PIXABAY_JESUS_VIDEOS if vid not in blocked_recent_ids and f"v_{vid}" not in seen_ids]
+    random.shuffle(eligible_curated)
+    for candidate_id in eligible_curated[:5]:
+        try:
+            v_url = f"https://pixabay.com/api/videos/?key={api_key}&id={candidate_id}"
+            v_resp = _session.get(v_url, timeout=12)
+            if v_resp.status_code == 200 and v_resp.json().get("hits"):
+                out_video = _download_pixabay_video_candidate(v_resp.json()["hits"][0], seen_ids)
+                if out_video:
+                    return out_video
+        except Exception as e:
+            print(f"Notice: Curated video fetch notice for ID {candidate_id}: {redact_url_secrets(e)}")
+
+    # Step 3: Wikimedia Commons fallback (strictly unseen)
+    try:
+        from wikimedia_fetcher import fetch_wikimedia_jesus_video
+        wm_clip, wm_id = fetch_wikimedia_jesus_video(OUTPUT_DIR, exclude_ids=seen_ids)
+        if wm_clip:
+            content_hash = _file_sha256(wm_clip)
+            if content_hash not in seen_ids:
+                _save_seen_id(wm_id)
+                _save_seen_id(content_hash)
+                return wm_clip
+            _save_seen_id(wm_id)
+            try:
+                os.remove(wm_clip)
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"Wikimedia fallback notice: {e}")
+
+    # Step 4: Least-recently-used (LRU) rotation of curated library when all fresh sources are exhausted.
+    # Strictly excludes blocked_recent_ids (last 30+ reels) so the same video NEVER repeats consecutively.
+    lru_pool = [vid for vid in VERIFIED_PIXABAY_JESUS_VIDEOS if vid not in blocked_recent_ids]
+    if lru_pool:
+        seen_index = {entry: idx for idx, entry in enumerate(seen_list)}
+        lru_pool.sort(key=lambda vid: seen_index.get(f"v_{vid}", -1))
+        # Pick from the 5 oldest clips so rotation stays varied and never repeats recent reels
+        oldest_slice = lru_pool[:5]
+        random.shuffle(oldest_slice)
+        for candidate_id in oldest_slice:
             try:
                 v_url = f"https://pixabay.com/api/videos/?key={api_key}&id={candidate_id}"
                 v_resp = _session.get(v_url, timeout=12)
                 if v_resp.status_code == 200 and v_resp.json().get("hits"):
                     chosen = v_resp.json()["hits"][0]
-            except Exception as e:
-                print(f"Notice: Curated video fetch notice for ID {candidate_id}: {redact_url_secrets(e)}")
-
-    # If all clips are recent, allow image/local fallbacks instead of reusing a video.
-
-
-    if chosen:
-        vid_id = chosen.get("id")
-        videos = chosen.get("videos", {})
-
-        # Select medium (720p/1080p) or large for crisp quality
-        target_v = videos.get("medium") or videos.get("large") or videos.get("small")
-        if target_v and target_v.get("url"):
-            v_url = target_v["url"]
-            out_video = os.path.join(OUTPUT_DIR, f"pixabay_jesus_video_{vid_id}_{int(time.time())}.mp4")
-
-            print(f"📥 Downloading Pixabay Jesus Video: ID {vid_id} ({chosen.get('duration')}s) [Unique / Excluded from last 40 reels]...")
-            try:
-                v_resp = _session.get(v_url, stream=True, timeout=30)
-                if v_resp.status_code == 200:
-                    with open(out_video, "wb") as f:
-                        for chunk in v_resp.iter_content(chunk_size=1024 * 1024):
-                            if chunk:
-                                f.write(chunk)
-
-                    if os.path.exists(out_video) and os.path.getsize(out_video) > 20000:
-                        _save_seen_id(f"v_{vid_id}")
-                        tags = chosen.get("tags", "")
-                        print(f"🎥 Pixabay Jesus Video Retrieved: ID {vid_id} (Tags: {tags}) -> {out_video}")
+                    # For intentional LRU rotation, allow previously seen content hash (but still update LRU position)
+                    out_video = _download_pixabay_video_candidate(chosen, set())
+                    if out_video:
+                        print(f"🔄 LRU-rotated verified Jesus video ID {candidate_id} (oldest unused in last 30+ reels)")
                         return out_video
             except Exception as e:
-                print(f"Pixabay Video download notice: {e}")
-
-    try:
-        from wikimedia_fetcher import fetch_wikimedia_jesus_video
-        wm_clip, wm_id = fetch_wikimedia_jesus_video(OUTPUT_DIR, exclude_ids=seen_ids)
-        if wm_clip:
-            _save_seen_id(wm_id)
-            return wm_clip
-    except Exception as e:
-        print(f"Wikimedia fallback notice: {e}")
+                print(f"Notice: LRU curated video fetch notice for ID {candidate_id}: {redact_url_secrets(e)}")
 
     return None
 

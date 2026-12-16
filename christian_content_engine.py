@@ -1643,7 +1643,7 @@ def fetch_christian_visual(visual_prompt, category_id="promise", scene_idx=0, su
     except Exception as e:
         print(f"Notice: Pixabay fetch notice: {e}")
 
-    # 3. Curated Local Thematic Jesus Art Gallery
+    # 3. Curated Local Thematic Jesus Art Gallery (with LRU rotation so it never repeats back-to-back)
     chosen_source = select_thematic_jesus_image(
         category_id=category_id,
         headline=headline,
@@ -1652,20 +1652,36 @@ def fetch_christian_visual(visual_prompt, category_id="promise", scene_idx=0, su
         visual_prompts=[visual_prompt] if visual_prompt else []
     )
 
+    try:
+        from pixabay_fetcher import _load_seen_ids, _save_seen_id
+        seen_list = _load_seen_ids()
+    except Exception:
+        seen_list = []
+        _save_seen_id = None
+
+    recent_local = [e for e in seen_list if isinstance(e, str) and e.startswith("local_")]
+    last_local = recent_local[-1] if recent_local else None
+
     if chosen_source and os.path.exists(chosen_source):
-        if os.path.basename(chosen_source) in recent_visual_names:
+        chosen_key = f"local_{os.path.basename(chosen_source)}"
+        if os.path.basename(chosen_source) in recent_visual_names or chosen_key == last_local:
             jesus_dir = os.path.join(BASE_DIR, "assets", "jesus_visuals")
-            alternatives = [
+            all_locals = [
                 os.path.join(jesus_dir, name)
                 for name in os.listdir(jesus_dir)
-                if name.lower().endswith((".jpg", ".jpeg", ".png")) and name not in recent_visual_names
+                if name.lower().endswith((".jpg", ".jpeg", ".png"))
             ] if os.path.isdir(jesus_dir) else []
+            alternatives = [p for p in all_locals if f"local_{os.path.basename(p)}" != last_local]
             if alternatives:
+                seen_index = {entry: idx for idx, entry in enumerate(seen_list)}
+                alternatives.sort(key=lambda p: seen_index.get(f"local_{os.path.basename(p)}", -1))
                 print(f"Notice: Rotating local Jesus visual away from recently used: {os.path.basename(chosen_source)}")
-                chosen_source = random.choice(alternatives)
+                chosen_source = alternatives[0]
     if chosen_source and os.path.exists(chosen_source):
         try:
             shutil.copyfile(chosen_source, out_path)
+            if _save_seen_id:
+                _save_seen_id(f"local_{os.path.basename(chosen_source)}")
             return out_path
         except Exception as e:
             print(f"Notice: Failed to copy local Jesus visual: {e}")
