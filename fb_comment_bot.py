@@ -409,7 +409,13 @@ def post_news_seed_comment(video_id, engagement_question=None, headline=None):
     """Post a story-specific Tamil discussion question as the first FB comment on a News Reel."""
     if not video_id or not FB_PAGE_ID or not FB_ACCESS_TOKEN:
         return {"success": False, "error": "Missing News FB credentials or video_id."}
-    q = (engagement_question or "").strip() or "இந்த செய்தி குறித்த உங்கள் கருத்தை கீழே பதிவிடுங்கள்! 👇"
+    debate_defaults = [
+        "நீங்கள் இதை ஆதரிக்கிறீர்களா? YES / NO என்று கமெண்ட் செய்யுங்கள் 👇",
+        "இது சரியான முடிவா, தவறான முடிவா? உங்கள் கருத்தை கீழே பதிவிடுங்கள் 👇",
+        "இதற்கு உங்கள் மதிப்பெண் என்ன? 1 முதல் 10 வரை கமெண்ட் செய்யுங்கள் 👇",
+        "இந்த விஷயத்தில் யார் பக்கம் நியாயம்? உங்கள் கருத்தை பகிருங்கள் 👇",
+    ]
+    q = (engagement_question or "").strip() or random.choice(debate_defaults)
     if headline and len(headline.strip()) < 90:
         msg = f"💬 {headline.strip()}\n\n{q}"
     else:

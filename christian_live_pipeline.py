@@ -276,10 +276,55 @@ def fetch_live_background_videos(count: int = 6, topic: str = "jesus christ") ->
     return clips
 
 
-def render_vertical_live_video(clips: list[str], audio_path: str, duration: float, out_video: str) -> str:
+def _create_live_overlay_png(topic: str, verse_ref: str, out_png: str) -> str | None:
+    """Renders a clean 1080x1920 transparent PNG with a top LIVE badge & bottom chat CTA."""
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+        w, h = 1080, 1920
+        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+
+        def _font(size):
+            for fp in (
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+                "/System/Library/Fonts/Helvetica.ttc",
+            ):
+                if os.path.exists(fp):
+                    try:
+                        return ImageFont.truetype(fp, size)
+                    except Exception:
+                        pass
+            return ImageFont.load_default()
+
+        f_badge = _font(34)
+        f_topic = _font(40)
+        f_cta = _font(36)
+
+        # Top translucent header bar
+        draw.rounded_rectangle([(48, 70), (w - 48, 255)], radius=24, fill=(10, 14, 28, 175), outline=(235, 195, 95, 220), width=3)
+        draw.text((84, 92), "LIVE  •  JESUS HEARS YOU", font=f_badge, fill=(255, 215, 110, 255))
+        short_topic = (topic[:42] + "...") if len(topic) > 45 else topic
+        draw.text((84, 145), short_topic, font=f_topic, fill=(255, 255, 255, 255))
+        draw.text((84, 200), f"Scripture: {verse_ref}", font=f_badge, fill=(220, 230, 255, 235))
+
+        # Bottom translucent live-chat CTA bar (positioned safely above mobile chat/controls)
+        draw.rounded_rectangle([(48, h - 360), (w - 48, h - 245)], radius=24, fill=(10, 14, 28, 185), outline=(235, 195, 95, 220), width=3)
+        draw.text((84, h - 325), "Type AMEN or your Prayer Request in Live Chat!", font=f_cta, fill=(255, 225, 130, 255))
+
+        img.save(out_png, "PNG")
+        return out_png
+    except Exception as e:
+        print(f"Notice: Live overlay PNG skipped: {e}")
+        return None
+
+
+def render_vertical_live_video(clips: list[str], audio_path: str, duration: float, out_video: str,
+                               topic: str = "Jesus Hears You Live", verse_ref: str = "Psalm 23") -> str:
     """
     Renders a 9:16 mobile vertical (1080x1920, 30fps, 2s keyframe interval) H.264/AAC MP4
-    ready for direct RTMP live streaming to Facebook Live & YouTube Live.
+    with an on-screen LIVE header & chat CTA banner, ready for Facebook Live & YouTube Live.
     """
     ffmpeg = shutil.which("ffmpeg") or "ffmpeg"
     if not clips:
@@ -289,18 +334,30 @@ def render_vertical_live_video(clips: list[str], audio_path: str, duration: floa
     clip_seg_dur = 30.0
     n_clips = len(clips)
     work_dir = os.path.dirname(out_video)
+    overlay_png = _create_live_overlay_png(topic, verse_ref, os.path.join(work_dir, "live_overlay.png"))
     norm_clips = []
 
-    # Pre-normalize each unique clip once (fast!) to 1080x1920 30fps, 30s each
+    # Pre-normalize each unique clip once (fast!) to 1080x1920 30fps, 30s each + overlay
     for i, c in enumerate(clips):
         norm_p = os.path.join(work_dir, f"norm_clip_{i}.mp4")
-        subprocess.run(
-            [ffmpeg, "-y", "-stream_loop", "-1", "-t", f"{clip_seg_dur:.2f}", "-i", c,
-             "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,fade=t=in:st=0:d=0.5,fade=t=out:st=29.5:d=0.5",
-             "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-             "-g", "60", "-keyint_min", "60", "-pix_fmt", "yuv420p", norm_p],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
+        if overlay_png and os.path.exists(overlay_png):
+            cmd = [
+                ffmpeg, "-y", "-stream_loop", "-1", "-t", f"{clip_seg_dur:.2f}", "-i", c,
+                "-i", overlay_png,
+                "-filter_complex",
+                "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,"
+                "fade=t=in:st=0:d=0.5,fade=t=out:st=29.5:d=0.5[bg];[bg][1:v]overlay=0:0[vout]",
+                "-map", "[vout]", "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-g", "60", "-keyint_min", "60", "-pix_fmt", "yuv420p", norm_p
+            ]
+        else:
+            cmd = [
+                ffmpeg, "-y", "-stream_loop", "-1", "-t", f"{clip_seg_dur:.2f}", "-i", c,
+                "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,setsar=1,fade=t=in:st=0:d=0.5,fade=t=out:st=29.5:d=0.5",
+                "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-g", "60", "-keyint_min", "60", "-pix_fmt", "yuv420p", norm_p
+            ]
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         norm_clips.append(norm_p)
 
     # Concatenate normalized clips repeatedly to cover full audio duration (stream copy = instant!)
@@ -403,7 +460,7 @@ def run_christian_live_cycle(duration_minutes: int = 10, topic: str | None = Non
         audio_path, actual_dur = build_dual_voice_audio(dialogue, work_dir, min_seconds=duration_minutes * 60.0)
         clips = fetch_live_background_videos(count=4, topic=chosen_topic)
         out_video = os.path.join(work_dir, f"jesus_live_{int(time.time())}.mp4")
-        render_vertical_live_video(clips, audio_path, actual_dur, out_video)
+        render_vertical_live_video(clips, audio_path, actual_dur, out_video, topic=chosen_topic, verse_ref=verse_ref)
 
         if dry_run:
             saved = os.path.join(OUTPUT_DIR, os.path.basename(out_video))
