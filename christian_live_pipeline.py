@@ -64,7 +64,7 @@ FALLBACK_DIALOGUE_BLOCKS = [
         ("female", "Yet when we look through the Bible, God never wasted a single waiting season. Think about Joseph, think about David, and think about the disciples waiting in the upper room."),
         ("male", "In every one of those stories, God was working behind the scenes long before they could see the result. Delay in God's hands is never denial; it is often protection and preparation."),
         ("female", "Isaiah forty, verse thirty-one promises that those who hope in the Lord will renew their strength. They will soar on wings like eagles; they will run and not grow weary."),
-        ("male", "If you are in a waiting season right now, let this be your reminder: Jesus has not forgotten your name, and he has not forgotten the promise he placed in your heart."),
+        ("male", "If you are in a waiting season right now, let this be your reminder: Jesus has not forgotten your name. Go ahead and drop a comment in the live chat right now — type Jesus I trust you, or tell us what you are praying for today so we can agree with you in prayer."),
     ],
     [
         ("male", "I love how Jesus met ordinary people right in their everyday storms. Remember when the disciples were out on the Sea of Galilee and the wind started raging against their boat?"),
@@ -72,7 +72,7 @@ FALLBACK_DIALOGUE_BLOCKS = [
         ("male", "What a powerful picture. The very thing that was threatening to sink them was under the feet of Jesus. And the first words he spoke were, Take courage, it is I, do not be afraid."),
         ("female", "Sometimes we pray for God to remove the storm immediately, and he can do that with a single word. Other times, he steps into the boat with us so we learn that his presence is stronger than any wave."),
         ("male", "When Peter stepped out onto the water and started to sink because he looked at the wind, Jesus did not lecture him first. He immediately reached out his hand and caught him."),
-        ("female", "That is the heart of our Savior. Even when our faith feels small or shaky, his grip on us is steady and unbreakable."),
+        ("female", "That is the heart of our Savior. Even when our faith feels small or shaky, his grip on us is steady and unbreakable. If you are watching live right now, message us in the live chat and tell us where you are watching from — we love seeing believers from all around the world gathered together."),
     ],
     [
         ("female", "Let us pause for a moment and speak directly to anyone carrying anxiety or heavy thoughts tonight."),
@@ -80,7 +80,7 @@ FALLBACK_DIALOGUE_BLOCKS = [
         ("female", "And the promise that follows is so beautiful: And the peace of God, which transcends all understanding, will guard your hearts and your minds in Christ Jesus."),
         ("male", "Notice the word guard. It is like a faithful watchman standing at the door of your mind, refusing to let fear and hopelessness take over your thoughts."),
         ("female", "Whenever worry tries to replay the worst-case scenario in your head, you can answer it with the word of God. You can say, Lord, I place this in your hands, and I choose to trust you."),
-        ("male", "And you do not need fancy words to pray. A simple whispered Jesus, help me, or Jesus, give me peace, reaches the throne of heaven instantly."),
+        ("male", "And you do not need fancy words to pray. A simple whispered Jesus, help me, reaches the throne of heaven instantly. Right now, if you need peace in your mind or your home, type Peace in Jesus in the live comments — let us fill this live chat with faith together."),
     ],
     [
         ("male", "Another beautiful truth about Jesus is the power of his forgiveness and grace. So many people feel disqualified because of past mistakes."),
@@ -88,7 +88,7 @@ FALLBACK_DIALOGUE_BLOCKS = [
         ("male", "Second Corinthians five, verse seventeen declares that if anyone is in Christ, the new creation has come. The old has gone, the new is here."),
         ("female", "On the cross, Jesus paid the full price for every regret, every failure, and every hidden shame. When he said It is finished, he meant you no longer have to carry that guilt."),
         ("male", "Lamentations reminds us that his mercies are new every single morning. Today is a fresh page written by the grace of God."),
-        ("female", "So if you have been hard on yourself lately, receive his forgiveness right now. Let go of yesterday and walk forward in the freedom Jesus won for you."),
+        ("female", "So if you have been hard on yourself lately, receive his forgiveness right now. Let us know in the live chat — type Thank you Jesus, or send your prayer request in the live messages so our whole community can lift you up today."),
     ],
     [
         ("female", "Before we close our time together, let us lift up everyone watching this live stream in prayer."),
@@ -97,7 +97,7 @@ FALLBACK_DIALOGUE_BLOCKS = [
         ("male", "We pray for healing in bodies, restoration in families, wisdom for difficult decisions, and provision for every financial or practical need."),
         ("female", "Thank you, Jesus, that you are the Good Shepherd who leads us beside still waters and restores our souls. We trust you with our tomorrow."),
         ("male", "May the Lord bless you and keep you, make his face shine upon you, and give you peace. In the mighty name of Jesus we pray, Amen."),
-        ("female", "Amen. Thank you for spending this peaceful time with us on Jesus Hears You. Share this live with someone who needs encouragement today, and God bless you."),
+        ("female", "Amen. Leave a big Amen in the live chat before you go, and drop any prayer request in the comments so we can keep praying for you. Share this live with someone who needs encouragement today, and God bless you."),
     ],
 ]
 
@@ -107,7 +107,7 @@ def generate_live_dialogue(topic: str, verse_ref: str, target_minutes: int = 10)
     Generates a natural Male & Female uplifting conversation about Jesus.
     Uses Gemini if configured, and pads/falls back with curated blocks to guarantee >= target_minutes.
     """
-    target_words = max(1450, int(target_minutes * 145))  # ~145 spoken words/min
+    target_words = max(145, int(target_minutes * 145))  # ~145 spoken words/min
     dialogue: list[tuple[str, str]] = []
 
     if GEMINI_API_KEY:
@@ -122,6 +122,9 @@ def generate_live_dialogue(topic: str, verse_ref: str, target_minutes: int = 10)
                 f"- Alternate naturally between 'male' and 'female' speakers (35 to 55 turns total).\n"
                 f"- Structure: warm welcome, scripture reflection, real-life encouragement, hope in hard times, "
                 f"a brief Bible story illustration, and a heartfelt closing prayer for viewers.\n"
+                f"- Live chat engagement: Every 6 to 8 turns, naturally motivate viewers to comment or message in the live chat "
+                f"(e.g., typing 'Amen', sharing where they are watching from, dropping their prayer requests in the live comments, "
+                f"or typing 'Jesus I trust you').\n"
                 f"- Plain spoken English only (no stage directions, no markdown, no emojis).\n"
                 f"- Return ONLY a valid JSON array of objects: "
                 f'[{{"speaker": "male", "text": "..."}}, {{"speaker": "female", "text": "..."}}]'
@@ -395,7 +398,7 @@ def run_christian_live_cycle(duration_minutes: int = 10, topic: str | None = Non
     with tempfile.TemporaryDirectory(prefix="christian_live_") as work_dir:
         dialogue = generate_live_dialogue(chosen_topic, verse_ref, target_minutes=duration_minutes)
         audio_path, actual_dur = build_dual_voice_audio(dialogue, work_dir, min_seconds=duration_minutes * 60.0)
-        clips = fetch_live_background_videos(count=6, topic=chosen_topic)
+        clips = fetch_live_background_videos(count=4, topic=chosen_topic)
         out_video = os.path.join(work_dir, f"jesus_live_{int(time.time())}.mp4")
         render_vertical_live_video(clips, audio_path, actual_dur, out_video)
 
