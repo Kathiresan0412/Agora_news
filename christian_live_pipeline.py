@@ -232,11 +232,11 @@ def build_dual_voice_audio(dialogue: list[tuple[str, str]], work_dir: str, min_s
 
     final_dur = _ffprobe_duration(voice_merged)
 
-    # Mix with soft looping devotional piano track
+    # Mix with soft looping devotional piano track (skip Git LFS pointer stubs < 50KB)
     audio_dir = os.path.join(BASE_DIR, "assets", "audio")
-    bg_tracks = sorted(glob.glob(os.path.join(audio_dir, "christian_bg*.mp3")))
+    bg_tracks = [p for p in sorted(glob.glob(os.path.join(audio_dir, "christian_bg*.mp3"))) if os.path.getsize(p) > 50000]
     bg_music = random.choice(bg_tracks) if bg_tracks else (
-        CHRISTIAN_BG_AUDIO_PATH if os.path.exists(CHRISTIAN_BG_AUDIO_PATH) else None
+        CHRISTIAN_BG_AUDIO_PATH if (os.path.exists(CHRISTIAN_BG_AUDIO_PATH) and os.path.getsize(CHRISTIAN_BG_AUDIO_PATH) > 50000) else None
     )
 
     if bg_music and os.path.exists(bg_music):
@@ -247,14 +247,17 @@ def build_dual_voice_audio(dialogue: list[tuple[str, str]], work_dir: str, min_s
             "[abg][av1]sidechaincompress=threshold=0.035:ratio=4.0:attack=80:release=400[ducked];"
             "[av2][ducked]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[aout]"
         )
-        subprocess.run(
-            [ffmpeg, "-y", "-i", voice_merged, "-stream_loop", "-1", "-i", bg_music,
-             "-filter_complex", audio_filter, "-map", "[aout]",
-             "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
-             "-t", f"{final_dur:.2f}", mixed_audio],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
-        return mixed_audio, final_dur
+        try:
+            subprocess.run(
+                [ffmpeg, "-y", "-i", voice_merged, "-stream_loop", "-1", "-i", bg_music,
+                 "-filter_complex", audio_filter, "-map", "[aout]",
+                 "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
+                 "-t", f"{final_dur:.2f}", mixed_audio],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+            return mixed_audio, final_dur
+        except Exception as e:
+            print(f"Notice: Background piano mix skipped ({e}); continuing with voice audio.")
 
     return voice_merged, final_dur
 

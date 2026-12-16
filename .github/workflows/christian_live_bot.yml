@@ -42,7 +42,7 @@ jobs:
         with:
           fetch-depth: 5
           ref: main
-          lfs: false
+          lfs: true
 
       - name: Set up Python
         uses: actions/setup-python@v5
