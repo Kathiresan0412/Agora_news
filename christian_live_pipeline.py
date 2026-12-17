@@ -29,13 +29,14 @@ from config import (
     CHRISTIAN_FB_ACCESS_TOKEN,
     CHRISTIAN_BG_AUDIO_PATH,
     YOUTUBE_LIVE_STREAM_KEY,
+    FB_GRAPH_API_VERSION,
     redact_url_secrets,
 )
 from pixabay_fetcher import fetch_pixabay_jesus_video
 
 MALE_VOICE = "en-US-ChristopherNeural"
 FEMALE_VOICE = "en-US-AriaNeural"
-FB_GRAPH_VERSION = "v21.0"
+FB_GRAPH_VERSION = FB_GRAPH_API_VERSION
 
 LIVE_THEMES = [
     ("Finding Peace in Jesus During Heavy Seasons", "Matthew 11:28-30"),

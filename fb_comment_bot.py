@@ -10,6 +10,7 @@ from config import (
     CHRISTIAN_FB_ACCESS_TOKEN,
     FB_PAGE_ID,
     FB_ACCESS_TOKEN,
+    FB_GRAPH_API_VERSION,
     CHRISTIAN_HISTORY_FILE,
     redact_url_secrets
 )
@@ -157,7 +158,7 @@ def fetch_recent_christian_video_ids(max_videos=6):
     # 1. Live published reels directly from Facebook Graph API
     if CHRISTIAN_FB_PAGE_ID and CHRISTIAN_FB_ACCESS_TOKEN:
         try:
-            url = f"https://graph.facebook.com/v19.0/{CHRISTIAN_FB_PAGE_ID}/videos?fields=id,title&limit={max_videos}&access_token={CHRISTIAN_FB_ACCESS_TOKEN}"
+            url = f"https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{CHRISTIAN_FB_PAGE_ID}/videos?fields=id,title&limit={max_videos}&access_token={CHRISTIAN_FB_ACCESS_TOKEN}"
             resp = _session.get(url, timeout=12)
             if resp.status_code == 200:
                 data = resp.json().get("data", [])
@@ -187,7 +188,7 @@ def fetch_comments_for_video(video_id, access_token):
     """
     Fetches comments on a Facebook video/reel via Graph API.
     """
-    url = f"https://graph.facebook.com/v19.0/{video_id}/comments"
+    url = f"https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{video_id}/comments"
     try:
         resp = _session.get(
             url,
@@ -203,9 +204,9 @@ def fetch_comments_for_video(video_id, access_token):
 def post_public_comment_reply(comment_id, reply_text, access_token):
     """
     Posts a public reply directly underneath the viewer's comment.
-    API: POST https://graph.facebook.com/v19.0/{comment_id}/comments
+    API: POST https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{comment_id}/comments
     """
-    url = f"https://graph.facebook.com/v19.0/{comment_id}/comments"
+    url = f"https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{comment_id}/comments"
     payload = {
         "message": reply_text,
         "access_token": access_token
@@ -224,9 +225,9 @@ def post_private_messenger_reply(comment_id, reply_text, access_token):
     Sends a DIRECT private Messenger message to the person who commented!
     Meta-approved feature: Allows Pages to send one direct private message
     in response to any post/reel comment.
-    API: POST https://graph.facebook.com/v19.0/{comment_id}/private_replies
+    API: POST https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{comment_id}/private_replies
     """
-    url = f"https://graph.facebook.com/v19.0/{comment_id}/private_replies"
+    url = f"https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{comment_id}/private_replies"
     payload = {
         "message": reply_text,
         "access_token": access_token
@@ -376,7 +377,7 @@ def post_seed_prayer_comment(video_id, category_id=None, headline=None, verse_re
             seed_msg += f"\n\n📺 Watch today's full prayer & scripture reflection: {lf_url}"
     except Exception:
         pass
-    url = f"https://graph.facebook.com/v19.0/{video_id}/comments"
+    url = f"https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{video_id}/comments"
     payload = {
         "message": seed_msg,
         "access_token": CHRISTIAN_FB_ACCESS_TOKEN
@@ -429,7 +430,7 @@ def post_news_seed_comment(video_id, engagement_question=None, headline=None):
         pass
     try:
         resp = _session.post(
-            f"https://graph.facebook.com/v19.0/{video_id}/comments",
+            f"https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{video_id}/comments",
             data={"message": msg, "access_token": FB_ACCESS_TOKEN},
             timeout=15,
         )
@@ -455,7 +456,7 @@ def run_news_comment_reply_cycle(max_posts=6):
     replied_count = 0
     try:
         v_resp = _session.get(
-            f"https://graph.facebook.com/v19.0/{FB_PAGE_ID}/videos",
+            f"https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{FB_PAGE_ID}/videos",
             params={"fields": "id,description", "limit": max_posts, "access_token": FB_ACCESS_TOKEN},
             timeout=12,
         )

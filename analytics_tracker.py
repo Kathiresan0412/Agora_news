@@ -10,6 +10,7 @@ from config import (
     CHRISTIAN_HISTORY_FILE,
     CHRISTIAN_FB_ACCESS_TOKEN,
     FB_ACCESS_TOKEN,
+    FB_GRAPH_API_VERSION,
 )
 
 NEWS_HISTORY_FILE = os.path.join(BASE_DIR, "reels_history.json")
@@ -73,7 +74,7 @@ def _fetch_fb_score(video_id: str, token: str) -> int:
         return 0
     try:
         resp = requests.get(
-            f"https://graph.facebook.com/v19.0/{video_id}",
+            f"https://graph.facebook.com/{FB_GRAPH_API_VERSION}/{video_id}",
             params={"fields": "views,likes.summary(true),comments.summary(true)", "access_token": token},
             timeout=8,
         )

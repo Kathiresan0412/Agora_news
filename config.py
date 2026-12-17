@@ -50,6 +50,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 # Facebook Page Credentials (Main News Page)
 FB_PAGE_ID = clean_fb_pid(os.getenv("FB_PAGE_ID", ""))
 FB_ACCESS_TOKEN = clean_fb_token(os.getenv("FB_ACCESS_TOKEN", ""))
+FB_GRAPH_API_VERSION = os.getenv("FB_GRAPH_API_VERSION", "v27.0").strip()
 FB_BLOCK_STATE_FILE = os.path.join(BASE_DIR, "fb_block_state.json")
 FB_ERROR_368_COOLDOWN_SECONDS = int(os.getenv("FB_ERROR_368_COOLDOWN_SECONDS", "7200"))  # Default 2 hours cooldown (Error 368)
 

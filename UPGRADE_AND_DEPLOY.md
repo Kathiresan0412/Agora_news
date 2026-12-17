@@ -6,7 +6,7 @@ This repository is a Python/Flask app that renders videos with FFmpeg and runs b
 
 The current dashboard has no login or access control. Several routes can trigger publishing, change schedulers, and stop the app. Keep it on your own computer or behind a private network/VPN until authentication is added. Do not expose port 5001 directly to the public internet. The app's default `HOST=127.0.0.1` is local-only; changing it to `0.0.0.0` makes it reachable on the network and is not safe by itself.
 
-The supplied `.env.example` includes a hard-coded secret key and a default Christian Facebook Page ID. Set your own strong `SECRET_KEY`, review every account/page ID, and add only credentials for accounts you own or have permission to manage. Keep `.env` private; it is ignored by Git. Start with `AUTO_POSTING_ENABLED=false` and YouTube publishing disabled while checking generated content.
+Set your own strong `SECRET_KEY`, enter only Page IDs and credentials for Pages you own or have permission to manage, and keep `.env` private; it is ignored by Git. Start with `AUTO_POSTING_ENABLED=false` and YouTube publishing disabled while checking generated content.
 
 ## Make your own GitHub repository
 
@@ -45,7 +45,19 @@ Edit `.env`: set a random `SECRET_KEY`, leave `AUTO_POSTING_ENABLED=false`, and 
 HOST=127.0.0.1 python app.py
 ```
 
-Open `http://127.0.0.1:5001`. Use `python app.py` for your own copy. The included `start_studio.sh` runs `git pull origin main` at startup; because `origin` was originally your friend's repository, that launcher can unexpectedly pull their code. Remove that pull step or verify that `origin` points to your own repository before using the launcher.
+Open `http://127.0.0.1:5001`. Use `python app.py` or `./start_studio.sh` for your own copy. The launcher does not pull code from Git; update your copy deliberately with Git when you are ready.
+
+## Connect Facebook Page publishing
+
+This publisher posts Reels to a Facebook **Page** you manage; it does not post to a personal profile. Your Facebook account needs the Page's `CREATE_CONTENT` task. Meta requires the Page token to have `pages_manage_posts`, `pages_read_engagement`, and `pages_show_list` permissions for Page video publishing. See Meta's [Page Videos requirements](https://developers.facebook.com/docs/graph-api/reference/page/videos/) and [Graph API Explorer guide](https://developers.facebook.com/docs/graph-api/guides/explorer/).
+
+1. In Meta for Developers, create/select an app you control and open the Graph API Explorer.
+2. Select your app and generate a User access token with `pages_show_list`, `pages_manage_posts`, and `pages_read_engagement`.
+3. Query `/me/accounts?fields=id,name,access_token,tasks`. Copy the ID and Page `access_token` for your Page, and confirm the Page tasks include `CREATE_CONTENT`. Meta documents this endpoint at [User Accounts](https://developers.facebook.com/docs/graph-api/reference/user/accounts/).
+4. Put those values in your local `.env` as `FB_PAGE_ID` and `FB_ACCESS_TOKEN`. Set `FB_GRAPH_API_VERSION=v27.0` (or another version currently supported by Meta), restart the app, and confirm the dashboard shows Facebook as connected.
+5. Generate a reel and publish it manually once. Check that the right Page receives it before enabling any automation. Never paste the Page token into chat or commit `.env`.
+
+The app uploads a Page Reel through Meta's start, file-upload, and finish steps. See Meta's [Page Video Reels reference](https://developers.facebook.com/docs/graph-api/reference/page/video_reels/) and [Reels Publishing collection](https://www.postman.com/meta/facebook/collection/0s8mnxu/facebook-api/).
 
 ## VPS deployment outline
 
