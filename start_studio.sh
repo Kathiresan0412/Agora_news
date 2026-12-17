@@ -16,9 +16,6 @@ if [ ! -f "$VENV_PYTHON" ]; then
     "$VENV_PYTHON" -m pip install -r "$SCRIPT_DIR/requirements.txt"
 fi
 
-# Sync newest cloud history & seen articles before starting
-git pull origin main --quiet || true
-
 APP_PORT="${PORT:-5001}"
 if [ -f "$SCRIPT_DIR/.env" ]; then
     ENV_PORT=$(grep -E '^PORT=' "$SCRIPT_DIR/.env" | tail -n 1 | cut -d'=' -f2 | tr -d '[:space:]"'\''')

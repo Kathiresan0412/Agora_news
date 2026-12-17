@@ -1,0 +1,23 @@
+[Unit]
+Description=Tamil AI News Reels Studio
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=newsstudio
+Group=newsstudio
+WorkingDirectory=/opt/news-studio
+EnvironmentFile=/etc/news-studio.env
+ExecStart=/opt/news-studio/.venv/bin/python /opt/news-studio/app.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/news-studio
+
+[Install]
+WantedBy=multi-user.target
